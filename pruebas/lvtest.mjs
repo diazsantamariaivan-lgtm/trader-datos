@@ -1,0 +1,13 @@
+import {readFileSync} from 'node:fs';import {JSDOM,VirtualConsole} from 'jsdom';
+const html=readFileSync('/home/claude/trader_v4.html','utf8').replace('window.__trader={','window.__trader={lvResumen,renderLV,SS:()=>S,');
+const errs=[];const vc=new VirtualConsole();vc.on('jsdomError',e=>errs.push(String(e.message).slice(0,160)));
+const dom=new JSDOM(html,{url:'https://x.github.io/trader-datos/',runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){const ctx=new Proxy(function(){},{get:(t,k)=>k==='measureText'?(()=>({width:10})):(()=>ctx),set:()=>true,apply:()=>ctx});w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.fetch=async()=>({ok:false,status:404,json:async()=>({}),text:async()=>''});}});
+await new Promise(r=>setTimeout(r,900));const T=dom.window.__trader;let bad=0;const ok=(c,m)=>{console.log(c?'✔':'✘',m);if(!c)bad++;};
+const L=[{ret:10},{ret:-2},{ret:4},{ret:6}];
+let t=T.lvResumen(L,3);console.log('  ',t.replace(/<[^>]+>/g,''));
+ok(/media \+4,5 %/.test(t)&&/mediana \+5,0 %/.test(t)&&/peor −2,0 %/.test(t)&&/3 de 4 en positivo/.test(t),'1 media 4,5 · mediana 5 · peor −2 · 3 de 4 positivas');
+ok(/supera/.test(t)&&/\+1,5 pts/.test(t),'2 compara la media con el S&P (4,5 − 3 = +1,5)');
+ok(!/S&amp;P/.test(T.lvResumen(L,null)),'3 sin dato del S&P no inventa la comparación');
+ok(T.lvResumen([],1)==='','4 sin carteras no escribe nada');
+ok(/no supera/.test(T.lvResumen([{ret:1},{ret:2}],5)),'5 media por debajo del S&P → "no supera"');
+console.log('errores',errs.slice(0,3));console.log(bad?'FALLOS':'RESUMEN LAB OK');process.exit(0);

@@ -902,6 +902,12 @@ function histHTML(){
     HIST_REF.map(g=>'<div class="hint" style="margin:8px 0 2px"><b>'+g[0]+'</b></div><table style="width:100%;font-size:12.5px;border-collapse:collapse">'+t+g[1].map(r=>'<tr><td>'+r[0]+'</td><td style="text-align:right">'+nf(r[1],1)+' %</td><td style="text-align:right">'+nf(r[2],2)+'</td><td style="text-align:right">'+r[3]+' %</td><td style="text-align:right">'+nf(r[4],1)+'</td><td style="text-align:right">'+nf(r[5],1)+'</td></tr>').join('')+'</table>').join('')+
     '<div class="msg" style="margin-top:10px"><b>Qué dice el pasado.</b> La frecuencia de revisión casi da igual (Sharpe 0,81 a 0,89). Menos acciones rinden más, pero con más riesgo por valor y con ventaja de superviviente. El filtro de mercado recorta la caída máxima de −59 % a −35 %, aunque en 2017-26 no mejoró la rentabilidad. La señal 12-1 va algo mejor que la 6-1. Y lo importante: <b>elegir la mejor cartera de 2007-16 no habría servido para 2017-26</b> (su Sharpe posterior fue 1,01, igual que la media de todas, 1,00). Por eso la app aprende de reglas promediadas y no copia a la ganadora.</div></div>';
 }
+/* Resumen del conjunto: lo que importa no es la mejor cartera (de 100 siempre hay una con suerte) sino la media y la peor */
+function lvResumen(L,bret){
+  if(!L.length)return '';
+  const r=L.map(x=>x.ret).sort((x,y)=>x-y),med=r.length%2?r[(r.length-1)/2]:(r[r.length/2-1]+r[r.length/2])/2,avg=r.reduce((x,y)=>x+y,0)/r.length,pos=r.filter(x=>x>0).length;
+  return '<br><b>En conjunto:</b> media '+sg(avg,1)+' % · mediana '+sg(med,1)+' % · peor '+sg(r[0],1)+' % · '+pos+' de '+L.length+' en positivo'+(bret!=null?' · la media '+(avg>bret?'supera':'no supera')+' al S&amp;P ('+sg(avg-bret,1)+' pts)':'')+'.';
+}
 function renderLV(){
   const el=$('lvBox');if(!el||!$('t-lab').classList.contains('on'))return;
   const SHd=S.shadow;
@@ -936,7 +942,7 @@ function renderLV(){
     return '<div class="fac" data-lvrow="'+esc(d.id)+'" style="cursor:pointer"><div class="t"><span>'+esc(d.n)+' '+(open?'▾':'▸')+'</span><b class="'+(x.ret>=0?'pos':'neg')+'">'+sg(x.ret,1)+' %</b></div><div class="hint" style="margin:3px 0 0">'+(x.rel!=null?'vs S&amp;P: '+sg(x.rel,1)+' pts · ':'')+'caída máx. '+nf(x.dd,1)+' % · '+Object.keys(x.sh.p).length+' acciones · '+x.sh.nt+' op.</div>'+det+'</div>';
   }).join('');
   const t=GH.q?new Date(GH.q.at*1000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'';
-  el.innerHTML='<div class="card"><b>'+L.length+' carteras</b> con '+eur(S.cap0)+' ficticios cada una'+(t?' · precios de las '+t:'')+'<div class="hint" style="margin:4px 0 0">'+(bret!=null?'S&amp;P 500 en el mismo periodo: <b>'+sg(bret,1)+' %</b>. ':'')+'Le ganan al S&amp;P <b>'+beat+'</b> de '+L.length+'. Mejor: <b>'+esc(L.slice().sort((a,b)=>b.ret-a.ret)[0].d.n)+'</b> ('+sg(L.slice().sort((a,b)=>b.ret-a.ret)[0].ret,1)+' %).</div></div>'+
+  el.innerHTML='<div class="card"><b>'+L.length+' carteras</b> con '+eur(S.cap0)+' ficticios cada una'+(t?' · precios de las '+t:'')+'<div class="hint" style="margin:4px 0 0">'+(bret!=null?'S&amp;P 500 en el mismo periodo: <b>'+sg(bret,1)+' %</b>. ':'')+'Le ganan al S&amp;P <b>'+beat+'</b> de '+L.length+'. Mejor: <b>'+esc(L.slice().sort((a,b)=>b.ret-a.ret)[0].d.n)+'</b> ('+sg(L.slice().sort((a,b)=>b.ret-a.ret)[0].ret,1)+' %).'+lvResumen(L,bret)+'</div></div>'+
     '<div class="card"><b>Acciones más repetidas</b>'+top.map(arow).join('')+'<div class="hint" style="margin:8px 0 2px"><b>Con las que más ganan</b> (media de las carteras que las tienen)</div>'+gan.map(arow).join('')+'<div class="hint" style="margin:8px 0 2px"><b>Con las que más pierden</b></div>'+per.map(arow).join('')+'</div>'+
     histHTML()+
     '<div style="display:flex;gap:8px;margin:10px 0 6px">'+sel('lvS',LV.sort,[['ret','Ordenar: rentabilidad'],['rel','Ordenar: vs S&P'],['dd','Ordenar: menor caída'],['n','Ordenar: nº acciones']])+sel('lvF',LV.flt,[['all','Todas'],['w','Semanales'],['q','Cada 2 semanas'],['m','Mensuales'],['t','Trimestrales'],['on','Con filtro de mercado'],['off','Sin filtro de mercado'],['s12','Señal 12-1'],['s6','Señal 6-1']])+'</div>'+
