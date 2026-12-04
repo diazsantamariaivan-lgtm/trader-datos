@@ -764,6 +764,7 @@ function shadowStep(){
         for(const [x,v] of Object.entries(sh.p)){
           if(keep.has(x))continue;
           const q=MO.d.s[x],px=(q&&q.p?q.p:v[1])*(1-S.slip/100);sh.c+=v[0]*px/fx-S.com;delete sh.p[x];sh.nt++;
+          shMv(sh,today,x,'V',v[0],v[0]*px/fx,v[2]?(px/v[2]-1)*100:null);
         }
         if(on){
           const eq=shEq(sh,fx);
@@ -772,6 +773,7 @@ function shadowStep(){
             const pxIn=x.p*(1+S.slip/100),per=eq/d.N;let n=Math.min(per,sh.c-S.com)*fx/pxIn;n=Math.floor(n*1000)/1000;
             if(!(n>0)||n*pxIn/fx<20)continue;
             sh.c-=n*pxIn/fx+S.com;sh.p[x.s]=[n,x.p,pxIn,today];sh.nt++;
+            shMv(sh,today,x.s,'C',n,n*pxIn/fx,null);
           }
         }
         sh.at=Date.now();
@@ -893,7 +895,7 @@ function labForm(){
     '<div style="margin-top:8px"><button class="btn small" id="lbAdd" type="button">Añadir cartera</button></div><div class="hint" id="lbMsg"></div>';
 }
 /* ---- pestaña Lab: todas las carteras en vivo ---- */
-const LV={sort:'ret',flt:'all',open:new Set()};
+const LV={sort:'ret',flt:'all',open:new Set(),mvF:'all',mvN:30};
 /* referencia histórica: las mismas 100 reglas pasadas por 2007-2026 con ~500 acciones de EE. UU. (medias por regla: [nombre, CAGR %, Sharpe, caída máx. %, CAGR 2007-16, CAGR 2017-26, Sharpe 2007-16, Sharpe 2017-26]) */
 const HIST_REF=[["Revisión", [["Semanal", 18.7, 0.85, -46, 11.8, 26.1, 0.67, 1.01], ["Cada 2 semanas", 19.2, 0.84, -45, 11.4, 27.6, 0.63, 1.01], ["Mensual", 20.6, 0.89, -47, 14.3, 27.3, 0.77, 1.0], ["Trimestral", 18.7, 0.81, -51, 11.4, 26.4, 0.64, 0.96]]], ["Nº de acciones", [["5", 30.6, 0.97, -50, 15.2, 48.0, 0.68, 1.21], ["10", 25.7, 0.96, -48, 15.7, 36.6, 0.76, 1.12], ["15", 21.8, 0.9, -49, 13.9, 30.3, 0.72, 1.04], ["20", 19.8, 0.87, -47, 12.5, 27.6, 0.69, 1.02], ["30", 16.6, 0.81, -46, 10.9, 22.6, 0.65, 0.95], ["40", 15.1, 0.78, -45, 10.2, 20.3, 0.63, 0.91], ["50", 14.1, 0.76, -44, 9.7, 18.6, 0.62, 0.89]]], ["Filtro de mercado", [["Sin filtro de mercado", 20.6, 0.81, -59, 11.8, 30.0, 0.58, 1.01]]], ["Señal", [["Señal 12-1", 20.2, 0.87, -46, 12.0, 29.1, 0.67, 1.03], ["Señal 6-1", 18.3, 0.83, -48, 12.6, 24.4, 0.69, 0.96]]]];
 function histHTML(){
@@ -907,6 +909,26 @@ function lvResumen(L,bret){
   if(!L.length)return '';
   const r=L.map(x=>x.ret).sort((x,y)=>x-y),med=r.length%2?r[(r.length-1)/2]:(r[r.length/2-1]+r[r.length/2])/2,avg=r.reduce((x,y)=>x+y,0)/r.length,pos=r.filter(x=>x>0).length;
   return '<br><b>En conjunto:</b> media '+sg(avg,1)+' % · mediana '+sg(med,1)+' % · peor '+sg(r[0],1)+' % · '+pos+' de '+L.length+' en positivo'+(bret!=null?' · la media '+(avg>bret?'supera':'no supera')+' al S&amp;P ('+sg(avg-bret,1)+' pts)':'')+'.';
+}
+/* Diario de movimientos de cada cartera del laboratorio: [fecha, valor, 'C'|'V', participaciones, importe €, resultado % (solo ventas)].
+   Se anota desde esta versión (antes solo se contaban); se guardan los últimos 100 de cada cartera para no llenar la memoria. */
+const SH_MV_MAX=100;
+function shMv(sh,day,sym,k,n,eurV,pl){try{(sh.mv=sh.mv||[]).push([day,sym,k,+(+n).toFixed(3),+(+eurV).toFixed(2),pl==null?null:+(+pl).toFixed(2)]);if(sh.mv.length>SH_MV_MAX)sh.mv=sh.mv.slice(-SH_MV_MAX);}catch(e){}}
+function lvMovAll(L){const o=[];L.forEach(x=>(x.sh.mv||[]).forEach((m,i)=>o.push({n:x.d.n,id:x.d.id,m,i})));return o.sort((a,b)=>a.m[0]<b.m[0]?1:a.m[0]>b.m[0]?-1:b.i-a.i);}
+function lvMovHTML(L){
+  const all=lvMovAll(L),sel=LV.mvF==='all'?all:all.filter(x=>x.id===LV.mvF),sh=sel.slice(0,LV.mvN);
+  const opt=['<option value="all"'+(LV.mvF==='all'?' selected':'')+'>Todas las carteras</option>'].concat(L.map(x=>'<option value="'+esc(x.d.id)+'"'+(x.d.id===LV.mvF?' selected':'')+'>'+esc(x.d.n)+'</option>')).join('');
+  const rows=sh.map(x=>{const m=x.m,fe=m[0].split('-').reverse().join('/');return '<div class="row" style="margin-top:4px;align-items:flex-start"><span><b class="'+(m[2]==='C'?'pos':'neg')+'">'+(m[2]==='C'?'Compra':'Venta')+'</b> '+esc(m[1])+'<br><span class="hint" style="margin:0">'+fe+(LV.mvF==='all'?' · '+esc(x.n):'')+'</span></span><b>'+nf(m[4],0)+' €'+(m[5]!=null?' · <span class="'+(m[5]>=0?'pos':'neg')+'">'+sg(m[5],1)+' %</span>':'')+'</b></div>';}).join('');
+  return '<div class="card"><b>Movimientos del laboratorio</b> <span class="hint" style="margin:0">('+all.length+' anotados)</span>'+
+    '<div style="display:flex;gap:8px;margin:8px 0"><select id="lvM" style="margin:0;flex:1">'+opt+'</select><button class="btn small ghost" id="lvMx" type="button" style="margin:0">Excel</button></div>'+
+    (rows||'<div class="hint">Todavía no hay movimientos anotados. Se registran desde esta versión: aparecerán en cuanto una cartera compre o venda (las semanales, en la próxima revisión).</div>')+
+    (sel.length>sh.length?'<button class="btn small ghost" data-lvmore="1" type="button" style="margin-top:8px">Ver más ('+(sel.length-sh.length)+')</button>':'')+
+    '<div id="lvMmsg"></div></div>';
+}
+function lvMovCsv(L){
+  const R=[['Cartera','Fecha','Valor','Operación','Participaciones','Importe €','Resultado %']];
+  lvMovAll(L).slice().reverse().forEach(x=>{const m=x.m;R.push([x.n,m[0].split('-').reverse().join('/'),m[1],m[2]==='C'?'Compra':'Venta',String(m[3]).replace('.',','),String(m[4]).replace('.',','),m[5]==null?'':String(m[5]).replace('.',',')]);});
+  return '\ufeff'+R.map(r=>r.map(csvCell).join(';')).join('\r\n');
 }
 function renderLV(){
   const el=$('lvBox');if(!el||!$('t-lab').classList.contains('on'))return;
@@ -944,12 +966,16 @@ function renderLV(){
   const t=GH.q?new Date(GH.q.at*1000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'';
   el.innerHTML='<div class="card"><b>'+L.length+' carteras</b> con '+eur(S.cap0)+' ficticios cada una'+(t?' · precios de las '+t:'')+'<div class="hint" style="margin:4px 0 0">'+(bret!=null?'S&amp;P 500 en el mismo periodo: <b>'+sg(bret,1)+' %</b>. ':'')+'Le ganan al S&amp;P <b>'+beat+'</b> de '+L.length+'. Mejor: <b>'+esc(L.slice().sort((a,b)=>b.ret-a.ret)[0].d.n)+'</b> ('+sg(L.slice().sort((a,b)=>b.ret-a.ret)[0].ret,1)+' %).'+lvResumen(L,bret)+'</div></div>'+
     '<div class="card"><b>Acciones más repetidas</b>'+top.map(arow).join('')+'<div class="hint" style="margin:8px 0 2px"><b>Con las que más ganan</b> (media de las carteras que las tienen)</div>'+gan.map(arow).join('')+'<div class="hint" style="margin:8px 0 2px"><b>Con las que más pierden</b></div>'+per.map(arow).join('')+'</div>'+
-    histHTML()+
+    histHTML()+lvMovHTML(L)+
     '<div style="display:flex;gap:8px;margin:10px 0 6px">'+sel('lvS',LV.sort,[['ret','Ordenar: rentabilidad'],['rel','Ordenar: vs S&P'],['dd','Ordenar: menor caída'],['n','Ordenar: nº acciones']])+sel('lvF',LV.flt,[['all','Todas'],['w','Semanales'],['q','Cada 2 semanas'],['m','Mensuales'],['t','Trimestrales'],['on','Con filtro de mercado'],['off','Sin filtro de mercado'],['s12','Señal 12-1'],['s6','Señal 6-1']])+'</div>'+
     '<div class="hint" style="margin:0 0 6px">'+V.length+' mostradas. Pulsa una cartera para ver sus acciones y cuánto gana o pierde con cada una; pulsa una acción para estudiarla.</div>'+rows;
 }
 $('lvBox').addEventListener('click',e=>{const r=e.target.closest('[data-lvrow]');if(!r||e.target.closest('[data-study]'))return;const id=r.dataset.lvrow;LV.open.has(id)?LV.open.delete(id):LV.open.add(id);renderLV();});
-$('lvBox').addEventListener('change',e=>{if(e.target.id==='lvS')LV.sort=e.target.value;else if(e.target.id==='lvF')LV.flt=e.target.value;else return;renderLV();});
+$('lvBox').addEventListener('change',e=>{if(e.target.id==='lvS')LV.sort=e.target.value;else if(e.target.id==='lvF')LV.flt=e.target.value;else if(e.target.id==='lvM'){LV.mvF=e.target.value;LV.mvN=30;}else return;renderLV();});
+$('lvBox').addEventListener('click',e=>{
+  if(e.target.closest('[data-lvmore]')){LV.mvN+=30;renderLV();return;}
+  if(e.target.closest('#lvMx')){const L=[];const SHd=S.shadow||{};for(const d of shDefs()){const sh=SHd[d.id];if(sh)L.push({d,sh});}const day=new Date().toISOString().slice(0,10);const ok=exDown('movimientos_laboratorio_'+day+'.csv',lvMovCsv(L),'text/csv;charset=utf-8');const m=$('lvMmsg');if(m)m.innerHTML=ok?'<div class="msg ok">Descargado. Ábrelo con Excel.</div>':'<div class="msg bad">No se pudo descargar en este navegador.</div>';}
+});
 /* ---- pestaña Divid.: calendario de dividendos publicado (Nasdaq) de todas las acciones ---- */
 const DV={q:'',range:'30',sort:'ex',scope:'uni',min:'0',n:60,est:'1'};
 function dvPrice(sym){const r=S.rows&&S.rows[sym];if(r&&r.p>0)return r.p;const q=MO.d&&MO.d.s&&MO.d.s[sym];return q&&q.p>0?q.p:null;}
