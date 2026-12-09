@@ -1514,6 +1514,7 @@ function cxSnap(r,sc){
     return {n:+sc.toFixed(1),fs:f&&f.fs!=null?+(f.fs/f.fn*9).toFixed(1):null,ro:f&&f.roce!=null?+f.roce.toFixed(1):null,rg:g.st,an:a?+a.cons.toFixed(2):null,rs:x==null?null:+x.toFixed(1),er:e?e.d:null,dv:f&&f.dv>0?1:0};}catch(e){return null;}
 }
 function closePos(pos,res){
+  if(!res||!(res.px>0)||!isFinite(res.px)){try{log('No se vendió <b>'+esc(pos.s.replace('.MC',''))+'</b>: no hay un precio válido en este momento. La posición sigue abierta.',true);}catch(e){}return false;}
   if(res.why!=='objetivo')res=Object.assign({},res,{px:res.px*(1-S.slip/100)});
   const fx=fxOf(pos.cur),proceeds=pos.shares*res.px/fx;
   S.cash+=proceeds-S.com;
@@ -1526,6 +1527,7 @@ function closePos(pos,res){
   log('<b>'+esc(pos.s.replace('.MC',''))+'</b> '+w+when+': '+(pnl>=0?'ganó ':'perdió ')+eur(Math.abs(pnl))+' en '+res.days+(res.days===1?' día':' días'),true);
   toast(pos.s.replace('.MC','')+' '+w+': '+sg(pnl,2)+' €');
   learn();aprShare(S.closed[0]);
+  return true;
 }
 /* ---- cifrado de la cartera (SHA-256/HMAC en JS puro: funciona también fuera de https) ---- */
 const SHA_K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
@@ -1630,7 +1632,7 @@ async function updatePositions(){
       if(pos.ord&&pos.ordExp&&Date.now()>pos.ordExp){pos.ord=false;pos.ordExp=0;log('Caducaron el stop y el objetivo de <b>'+esc(pos.s)+'</b>: ahora solo avisan.',true);}
       const d=await chart(pos.s,'1d','3mo',0),res=evalPos(pos,d);
       pos.days=res.days;
-      if(res.done&&S.mainManual&&!(pos.ord&&res.why!=='tiempo')){adjSplit(pos,res.last);pos.last=res.last;if(!pos.alert){pos.alert=res.why;log('<b>'+esc(pos.s)+'</b> ha llegado a su '+(res.why==='objetivo'?'objetivo':res.why==='stop'?'stop':'plazo')+' ('+nf(res.last)+' '+esc(pos.cur)+'). Es tu cartera: decide tú si vendes.',true);}}
+      if(res.done&&S.mainManual&&!(pos.ord&&res.why!=='tiempo')){const lp=res.last>0?res.last:res.px;adjSplit(pos,lp);pos.last=lp;if(!pos.alert){pos.alert=res.why;log('<b>'+esc(pos.s)+'</b> ha llegado a su '+(res.why==='objetivo'?'objetivo':res.why==='stop'?'stop':'plazo')+' ('+nf(lp)+' '+esc(pos.cur)+'). Es tu cartera: decide tú si vendes.',true);}}
       else if(res.done)closePos(pos,res);else{adjSplit(pos,res.last);pos.last=res.last;if(pos.alert&&S.mainManual)pos.alert=null;}
     }catch(e){}
   }
@@ -2621,15 +2623,46 @@ $('bkCp').onclick=async()=>{const t=bkData();try{await navigator.clipboard.write
 $('bkDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bkData()],{type:'application/json'}));a.download='trader_copia_'+dayKey(Date.now())+'.json';document.body.appendChild(a);a.click();a.remove();};
 $('bkRs').onclick=()=>{try{const j=JSON.parse($('bkTx').value.trim());if(!j||j.tm!=='backup-v1'||!j.S)throw new Error('formato');if(!confirm('Esto sustituye tu cartera, órdenes, diario y ajustes por los de la copia. ¿Seguir?'))return;for(const k of Object.keys(j.S))if(k!=='__proto__'&&k!=='constructor'&&k!=='prototype')S[k]=j.S[k];save();$('bkMsg').innerHTML='<div class="msg ok">Copia restaurada. Recargando…</div>';setTimeout(()=>location.reload(),800);}catch(e){$('bkMsg').innerHTML='<div class="msg bad">Esa copia no es válida. Pega el texto completo tal como se copió.</div>';}};
 let sellArm=null;
-function sellManual(id,btn){
-  if(btn&&btn.textContent==='Vender a mercado'){}
-  if(srvOn()&&!S.mainManual){btn.textContent='Con el piloto de GitHub no se vende a mano';return;}
+async function sellManual(id,btn){
+  if(srvOn()&&!S.mainManual){if(btn)btn.textContent='Con el piloto de GitHub no se vende a mano';return;}
   const p=S.pos.find(x=>String(x.id)===String(id));if(!p)return;
-  if(sellArm!==id){sellArm=id;btn.textContent='Toca otra vez para confirmar';setTimeout(()=>{if(sellArm===id){sellArm=null;if(btn.isConnected)btn.textContent='Vender a mercado';}},4000);return;}
-  sellArm=null;
-  closePos(p,{px:p.last,why:'manual',days:p.days});
-  S.pos=S.pos.filter(x=>x!==p);save();renderAll();
+  if(sellArm!==id){sellArm=id;if(btn)btn.textContent='Toca otra vez para confirmar';setTimeout(()=>{if(sellArm===id){sellArm=null;if(btn&&btn.isConnected)btn.textContent='Vender a mercado';}},4000);return;}
+  sellArm=null;if(btn)btn.textContent='Buscando precio…';
+  /* precio de este momento; si no se puede pedir, el ultimo conocido; si no hay ninguno valido, NO se vende */
+  let px=0;
+  try{const d=await chart(p.s,'1d','5d',0);const lp=(d&&d.meta&&d.meta.regularMarketPrice)||(d&&d.c&&d.c[d.c.length-1]);if(lp>0){adjSplit(p,lp);p.last=lp;px=lp;}}catch(e){}
+  if(!(px>0)){const rw=S.rows&&S.rows[p.s];px=(p.last>0&&p.last)||(rw&&rw.p>0&&rw.p)||0;}
+  if(!(px>0)){if(btn){btn.textContent='Sin precio: no se ha vendido';setTimeout(()=>{if(btn.isConnected)btn.textContent='Vender a mercado';},3500);}return;}
+  if(!S.pos.includes(p))return;
+  if(closePos(p,{px,why:'manual',days:p.days})){S.pos=S.pos.filter(x=>x!==p);save();renderAll();}
+  else if(btn){btn.textContent='Vender a mercado';}
 }
+/* Repara ventas guardadas sin precio por el fallo anterior: usa el cierre del dia de la venta (aproximado; si no hay datos, el precio de entrada)
+   y vuelve a calcular el dinero libre = capital + ingresos + resultado de lo cerrado + dividendos y menos lo invertido. Guarda copia antes. */
+const cashCalc=()=>capTot()+S.closed.reduce((a,c)=>a+(Number.isFinite(c.pnl)?c.pnl:0),0)+S.pos.reduce((a,p)=>a+(p.dv||0)-(p.costEur+S.com),0);
+let repVBusy=false;
+async function repVentas(){
+  if(repVBusy)return;repVBusy=true;
+  try{
+    const bad=S.closed.filter(c=>!(c.exit>0)||!Number.isFinite(c.pnl)),cashBad=!Number.isFinite(S.cash);
+    if(!bad.length&&!cashBad)return;
+    preCopy('traderamano.v4.pre_repventas');
+    const done=[];
+    for(const c of bad){
+      let px=0,est=0;
+      try{const d=await chart(c.s,'1d','1y',0),dk=c.cd||dayKey(c.close||Date.now());for(let i=d.t.length-1;i>=0;i--){if(dayKey(d.t[i]*1000)<=dk){px=d.c[i];break;}}}catch(e){}
+      if(!(px>0)){px=c.entry;est=1;}
+      if(c.why!=='objetivo')px*=(1-S.slip/100);
+      const fx=fxOf(c.cur)||1,cost=c.shares*c.entry/fx,proceeds=c.shares*px/fx,pnl=proceeds-cost-2*S.com;
+      c.exit=px;c.pnl=pnl;c.pct=cost>0?pnl/cost*100:0;c.gross=(px/c.entry-1)*100;c.fixPx=est?2:1;
+      done.push(c.s.replace('.MC','')+(est?' (sin datos: a precio de entrada)':''));
+    }
+    const antes=S.cash;S.cash=Math.round(cashCalc()*100)/100;
+    log('Reparadas '+done.length+' venta(s) que se habían guardado sin precio'+(done.length?' ('+esc(done.join(', '))+')':'')+'. Usan el cierre del día de la venta, así que el resultado es aproximado. Dinero libre recalculado: <b>'+eur(S.cash)+'</b>.',true);
+    save();try{renderAll();}catch(e){}
+  }catch(e){}finally{repVBusy=false;}
+}
+setTimeout(()=>{try{if(portLocal())repVentas();}catch(e){}},7000);
 function fcStudyHTML(r){
   const sc=score10(r),pT=adjP(r),ev=r.ev-S.cal.bias,sp=2*r.atr/r.p*100,tp=4*r.atr/r.p*100,stop=r.p-2*r.atr,tgt=r.p+4*r.atr;
   const why=[];if(sc<minNota(r.s))why.push('la nota ('+nf(sc,1)+') es baja'+(minNota(r.s)>6?' para el momento del mercado (se exige '+minNota(r.s)+')':''));if(ev<=0)why.push('el resultado medio simulado es negativo');if(r.pen[1])why.push('está por debajo de su media de 50 días');if(r.rsi>78)why.push('está muy sobrecomprada');if(newsVeto(r.s))why.push('hay varias noticias negativas recientes');

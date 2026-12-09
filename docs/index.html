@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b0d26">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.BUILD="23/11/2026 21:51";</script>
+<script>window.BUILD="09/12/2026 21:47";</script>
 <style>
 /* Plan: azul noche. Azul = potencial/compra, rosa = pérdida/stop, verde = ganancia. Cuatro pestañas; "Hoy" lo hace todo solo. */
 :root{
@@ -680,6 +680,7 @@ async function momRebalance(){
       if(!(fxv('USD')>0))break;
       const lp=livePx(x.s,x.p);if(!lp)continue;
       const fx=await getFx('USD'),eq=equity(),pxIn=lp*(1+S.slip/100),entryE=pxIn/fx;
+      if(!(fx>0))continue;
       let sh=Math.min(eq/N/entryE,(S.cash-S.com)/entryE);sh=Math.floor(sh*1000)/1000;const cost=sh*entryE;
       if(!(sh>0)||cost<20)continue;
       S.cash-=cost+S.com;
@@ -768,6 +769,7 @@ function shadowStep(){
         for(const [x,v] of Object.entries(sh.p)){
           if(keep.has(x))continue;
           const q=MO.d.s[x],px=(q&&q.p?q.p:v[1])*(1-S.slip/100);sh.c+=v[0]*px/fx-S.com;delete sh.p[x];sh.nt++;
+          shMv(sh,today,x,'V',v[0],v[0]*px/fx,v[2]?(px/v[2]-1)*100:null);
         }
         if(on){
           const eq=shEq(sh,fx);
@@ -776,6 +778,7 @@ function shadowStep(){
             const pxIn=x.p*(1+S.slip/100),per=eq/d.N;let n=Math.min(per,sh.c-S.com)*fx/pxIn;n=Math.floor(n*1000)/1000;
             if(!(n>0)||n*pxIn/fx<20)continue;
             sh.c-=n*pxIn/fx+S.com;sh.p[x.s]=[n,x.p,pxIn,today];sh.nt++;
+            shMv(sh,today,x.s,'C',n,n*pxIn/fx,null);
           }
         }
         sh.at=Date.now();
@@ -897,7 +900,7 @@ function labForm(){
     '<div style="margin-top:8px"><button class="btn small" id="lbAdd" type="button">Añadir cartera</button></div><div class="hint" id="lbMsg"></div>';
 }
 /* ---- pestaña Lab: todas las carteras en vivo ---- */
-const LV={sort:'ret',flt:'all',open:new Set()};
+const LV={sort:'ret',flt:'all',open:new Set(),mvF:'all',mvN:30};
 /* referencia histórica: las mismas 100 reglas pasadas por 2007-2026 con ~500 acciones de EE. UU. (medias por regla: [nombre, CAGR %, Sharpe, caída máx. %, CAGR 2007-16, CAGR 2017-26, Sharpe 2007-16, Sharpe 2017-26]) */
 const HIST_REF=[["Revisión", [["Semanal", 18.7, 0.85, -46, 11.8, 26.1, 0.67, 1.01], ["Cada 2 semanas", 19.2, 0.84, -45, 11.4, 27.6, 0.63, 1.01], ["Mensual", 20.6, 0.89, -47, 14.3, 27.3, 0.77, 1.0], ["Trimestral", 18.7, 0.81, -51, 11.4, 26.4, 0.64, 0.96]]], ["Nº de acciones", [["5", 30.6, 0.97, -50, 15.2, 48.0, 0.68, 1.21], ["10", 25.7, 0.96, -48, 15.7, 36.6, 0.76, 1.12], ["15", 21.8, 0.9, -49, 13.9, 30.3, 0.72, 1.04], ["20", 19.8, 0.87, -47, 12.5, 27.6, 0.69, 1.02], ["30", 16.6, 0.81, -46, 10.9, 22.6, 0.65, 0.95], ["40", 15.1, 0.78, -45, 10.2, 20.3, 0.63, 0.91], ["50", 14.1, 0.76, -44, 9.7, 18.6, 0.62, 0.89]]], ["Filtro de mercado", [["Sin filtro de mercado", 20.6, 0.81, -59, 11.8, 30.0, 0.58, 1.01]]], ["Señal", [["Señal 12-1", 20.2, 0.87, -46, 12.0, 29.1, 0.67, 1.03], ["Señal 6-1", 18.3, 0.83, -48, 12.6, 24.4, 0.69, 0.96]]]];
 function histHTML(){
@@ -905,6 +908,32 @@ function histHTML(){
   return '<div class="card"><b>Referencia: las mismas 100 reglas en 20 años</b><div class="hint" style="margin:4px 0 8px">Pasadas por 2007-2026 con unas 500 acciones de EE. UU. (media de las carteras que usan cada regla; el S&amp;P 500 en ese periodo: 10,7 % anual, Sharpe 0,66, caída máx. −55 %). <b>Sirve para comparar reglas entre sí, no para esperar esas rentabilidades:</b> usa las acciones que existen hoy, así que está inflado.</div>'+
     HIST_REF.map(g=>'<div class="hint" style="margin:8px 0 2px"><b>'+g[0]+'</b></div><table style="width:100%;font-size:12.5px;border-collapse:collapse">'+t+g[1].map(r=>'<tr><td>'+r[0]+'</td><td style="text-align:right">'+nf(r[1],1)+' %</td><td style="text-align:right">'+nf(r[2],2)+'</td><td style="text-align:right">'+r[3]+' %</td><td style="text-align:right">'+nf(r[4],1)+'</td><td style="text-align:right">'+nf(r[5],1)+'</td></tr>').join('')+'</table>').join('')+
     '<div class="msg" style="margin-top:10px"><b>Qué dice el pasado.</b> La frecuencia de revisión casi da igual (Sharpe 0,81 a 0,89). Menos acciones rinden más, pero con más riesgo por valor y con ventaja de superviviente. El filtro de mercado recorta la caída máxima de −59 % a −35 %, aunque en 2017-26 no mejoró la rentabilidad. La señal 12-1 va algo mejor que la 6-1. Y lo importante: <b>elegir la mejor cartera de 2007-16 no habría servido para 2017-26</b> (su Sharpe posterior fue 1,01, igual que la media de todas, 1,00). Por eso la app aprende de reglas promediadas y no copia a la ganadora.</div></div>';
+}
+/* Resumen del conjunto: lo que importa no es la mejor cartera (de 100 siempre hay una con suerte) sino la media y la peor */
+function lvResumen(L,bret){
+  if(!L.length)return '';
+  const r=L.map(x=>x.ret).sort((x,y)=>x-y),med=r.length%2?r[(r.length-1)/2]:(r[r.length/2-1]+r[r.length/2])/2,avg=r.reduce((x,y)=>x+y,0)/r.length,pos=r.filter(x=>x>0).length;
+  return '<br><b>En conjunto:</b> media '+sg(avg,1)+' % · mediana '+sg(med,1)+' % · peor '+sg(r[0],1)+' % · '+pos+' de '+L.length+' en positivo'+(bret!=null?' · la media '+(avg>bret?'supera':'no supera')+' al S&amp;P ('+sg(avg-bret,1)+' pts)':'')+'.';
+}
+/* Diario de movimientos de cada cartera del laboratorio: [fecha, valor, 'C'|'V', participaciones, importe €, resultado % (solo ventas)].
+   Se anota desde esta versión (antes solo se contaban); se guardan los últimos 100 de cada cartera para no llenar la memoria. */
+const SH_MV_MAX=100;
+function shMv(sh,day,sym,k,n,eurV,pl){try{(sh.mv=sh.mv||[]).push([day,sym,k,+(+n).toFixed(3),+(+eurV).toFixed(2),pl==null?null:+(+pl).toFixed(2)]);if(sh.mv.length>SH_MV_MAX)sh.mv=sh.mv.slice(-SH_MV_MAX);}catch(e){}}
+function lvMovAll(L){const o=[];L.forEach(x=>(x.sh.mv||[]).forEach((m,i)=>o.push({n:x.d.n,id:x.d.id,m,i})));return o.sort((a,b)=>a.m[0]<b.m[0]?1:a.m[0]>b.m[0]?-1:b.i-a.i);}
+function lvMovHTML(L){
+  const all=lvMovAll(L),sel=LV.mvF==='all'?all:all.filter(x=>x.id===LV.mvF),sh=sel.slice(0,LV.mvN);
+  const opt=['<option value="all"'+(LV.mvF==='all'?' selected':'')+'>Todas las carteras</option>'].concat(L.map(x=>'<option value="'+esc(x.d.id)+'"'+(x.d.id===LV.mvF?' selected':'')+'>'+esc(x.d.n)+'</option>')).join('');
+  const rows=sh.map(x=>{const m=x.m,fe=m[0].split('-').reverse().join('/');return '<div class="row" style="margin-top:4px;align-items:flex-start"><span><b class="'+(m[2]==='C'?'pos':'neg')+'">'+(m[2]==='C'?'Compra':'Venta')+'</b> '+esc(m[1])+'<br><span class="hint" style="margin:0">'+fe+(LV.mvF==='all'?' · '+esc(x.n):'')+'</span></span><b>'+nf(m[4],0)+' €'+(m[5]!=null?' · <span class="'+(m[5]>=0?'pos':'neg')+'">'+sg(m[5],1)+' %</span>':'')+'</b></div>';}).join('');
+  return '<div class="card"><b>Movimientos del laboratorio</b> <span class="hint" style="margin:0">('+all.length+' anotados)</span>'+
+    '<div style="display:flex;gap:8px;margin:8px 0"><select id="lvM" style="margin:0;flex:1">'+opt+'</select><button class="btn small ghost" id="lvMx" type="button" style="margin:0">Excel</button></div>'+
+    (rows||'<div class="hint">Todavía no hay movimientos anotados. Se registran desde esta versión: aparecerán en cuanto una cartera compre o venda (las semanales, en la próxima revisión).</div>')+
+    (sel.length>sh.length?'<button class="btn small ghost" data-lvmore="1" type="button" style="margin-top:8px">Ver más ('+(sel.length-sh.length)+')</button>':'')+
+    '<div id="lvMmsg"></div></div>';
+}
+function lvMovCsv(L){
+  const R=[['Cartera','Fecha','Valor','Operación','Participaciones','Importe €','Resultado %']];
+  lvMovAll(L).slice().reverse().forEach(x=>{const m=x.m;R.push([x.n,m[0].split('-').reverse().join('/'),m[1],m[2]==='C'?'Compra':'Venta',String(m[3]).replace('.',','),String(m[4]).replace('.',','),m[5]==null?'':String(m[5]).replace('.',',')]);});
+  return '\ufeff'+R.map(r=>r.map(csvCell).join(';')).join('\r\n');
 }
 function renderLV(){
   const el=$('lvBox');if(!el||!$('t-lab').classList.contains('on'))return;
@@ -940,14 +969,18 @@ function renderLV(){
     return '<div class="fac" data-lvrow="'+esc(d.id)+'" style="cursor:pointer"><div class="t"><span>'+esc(d.n)+' '+(open?'▾':'▸')+'</span><b class="'+(x.ret>=0?'pos':'neg')+'">'+sg(x.ret,1)+' %</b></div><div class="hint" style="margin:3px 0 0">'+(x.rel!=null?'vs S&amp;P: '+sg(x.rel,1)+' pts · ':'')+'caída máx. '+nf(x.dd,1)+' % · '+Object.keys(x.sh.p).length+' acciones · '+x.sh.nt+' op.</div>'+det+'</div>';
   }).join('');
   const t=GH.q?new Date(GH.q.at*1000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'';
-  el.innerHTML='<div class="card"><b>'+L.length+' carteras</b> con '+eur(S.cap0)+' ficticios cada una'+(t?' · precios de las '+t:'')+'<div class="hint" style="margin:4px 0 0">'+(bret!=null?'S&amp;P 500 en el mismo periodo: <b>'+sg(bret,1)+' %</b>. ':'')+'Le ganan al S&amp;P <b>'+beat+'</b> de '+L.length+'. Mejor: <b>'+esc(L.slice().sort((a,b)=>b.ret-a.ret)[0].d.n)+'</b> ('+sg(L.slice().sort((a,b)=>b.ret-a.ret)[0].ret,1)+' %).</div></div>'+
+  el.innerHTML='<div class="card"><b>'+L.length+' carteras</b> con '+eur(S.cap0)+' ficticios cada una'+(t?' · precios de las '+t:'')+'<div class="hint" style="margin:4px 0 0">'+(bret!=null?'S&amp;P 500 en el mismo periodo: <b>'+sg(bret,1)+' %</b>. ':'')+'Le ganan al S&amp;P <b>'+beat+'</b> de '+L.length+'. Mejor: <b>'+esc(L.slice().sort((a,b)=>b.ret-a.ret)[0].d.n)+'</b> ('+sg(L.slice().sort((a,b)=>b.ret-a.ret)[0].ret,1)+' %).'+lvResumen(L,bret)+'</div></div>'+
     '<div class="card"><b>Acciones más repetidas</b>'+top.map(arow).join('')+'<div class="hint" style="margin:8px 0 2px"><b>Con las que más ganan</b> (media de las carteras que las tienen)</div>'+gan.map(arow).join('')+'<div class="hint" style="margin:8px 0 2px"><b>Con las que más pierden</b></div>'+per.map(arow).join('')+'</div>'+
-    histHTML()+
+    histHTML()+lvMovHTML(L)+
     '<div style="display:flex;gap:8px;margin:10px 0 6px">'+sel('lvS',LV.sort,[['ret','Ordenar: rentabilidad'],['rel','Ordenar: vs S&P'],['dd','Ordenar: menor caída'],['n','Ordenar: nº acciones']])+sel('lvF',LV.flt,[['all','Todas'],['w','Semanales'],['q','Cada 2 semanas'],['m','Mensuales'],['t','Trimestrales'],['on','Con filtro de mercado'],['off','Sin filtro de mercado'],['s12','Señal 12-1'],['s6','Señal 6-1']])+'</div>'+
     '<div class="hint" style="margin:0 0 6px">'+V.length+' mostradas. Pulsa una cartera para ver sus acciones y cuánto gana o pierde con cada una; pulsa una acción para estudiarla.</div>'+rows;
 }
 $('lvBox').addEventListener('click',e=>{const r=e.target.closest('[data-lvrow]');if(!r||e.target.closest('[data-study]'))return;const id=r.dataset.lvrow;LV.open.has(id)?LV.open.delete(id):LV.open.add(id);renderLV();});
-$('lvBox').addEventListener('change',e=>{if(e.target.id==='lvS')LV.sort=e.target.value;else if(e.target.id==='lvF')LV.flt=e.target.value;else return;renderLV();});
+$('lvBox').addEventListener('change',e=>{if(e.target.id==='lvS')LV.sort=e.target.value;else if(e.target.id==='lvF')LV.flt=e.target.value;else if(e.target.id==='lvM'){LV.mvF=e.target.value;LV.mvN=30;}else return;renderLV();});
+$('lvBox').addEventListener('click',e=>{
+  if(e.target.closest('[data-lvmore]')){LV.mvN+=30;renderLV();return;}
+  if(e.target.closest('#lvMx')){const L=[];const SHd=S.shadow||{};for(const d of shDefs()){const sh=SHd[d.id];if(sh)L.push({d,sh});}const day=new Date().toISOString().slice(0,10);const ok=exDown('movimientos_laboratorio_'+day+'.csv',lvMovCsv(L),'text/csv;charset=utf-8');const m=$('lvMmsg');if(m)m.innerHTML=ok?'<div class="msg ok">Descargado. Ábrelo con Excel.</div>':'<div class="msg bad">No se pudo descargar en este navegador.</div>';}
+});
 /* ---- pestaña Divid.: calendario de dividendos publicado (Nasdaq) de todas las acciones ---- */
 const DV={q:'',range:'30',sort:'ex',scope:'uni',min:'0',n:60,est:'1'};
 function dvPrice(sym){const r=S.rows&&S.rows[sym];if(r&&r.p>0)return r.p;const q=MO.d&&MO.d.s&&MO.d.s[sym];return q&&q.p>0?q.p:null;}
@@ -1375,7 +1408,7 @@ async function getFx(cur){
     const d=await chart('EUR'+cur+'=X','1d','5d',0),v=d.meta.regularMarketPrice||d.c[d.c.length-1];
     if(v>0){S.fx[cur]={v,at:Date.now()};return v;}
   }catch(e){}
-  return c?c.v:(fxv(cur)||1);
+  return c?c.v:(fxv(cur)||0);   /* 0 = desconocido: las compras lo comprueban (antes se devolvía 1 y una acción en dólares se compraba como si costara euros) */
 }
 /* tipo de cambio: el guardado, y si falta el de las cotizaciones publicadas (EUR/USD, EUR/GBP, EUR/CHF) */
 function fxv(cur){const c=S.fx[cur];if(c&&c.v>0)return c.v;if(cur==='GBp'||cur==='GBX'){const g=fxv('GBP');return g?g*100:0;}const q=GH.q&&GH.q.s&&GH.q.s['EUR'+cur+'=X'];return q&&q.p>0?q.p:0;}
@@ -1486,6 +1519,7 @@ function cxSnap(r,sc){
     return {n:+sc.toFixed(1),fs:f&&f.fs!=null?+(f.fs/f.fn*9).toFixed(1):null,ro:f&&f.roce!=null?+f.roce.toFixed(1):null,rg:g.st,an:a?+a.cons.toFixed(2):null,rs:x==null?null:+x.toFixed(1),er:e?e.d:null,dv:f&&f.dv>0?1:0};}catch(e){return null;}
 }
 function closePos(pos,res){
+  if(!res||!(res.px>0)||!isFinite(res.px)){try{log('No se vendió <b>'+esc(pos.s.replace('.MC',''))+'</b>: no hay un precio válido en este momento. La posición sigue abierta.',true);}catch(e){}return false;}
   if(res.why!=='objetivo')res=Object.assign({},res,{px:res.px*(1-S.slip/100)});
   const fx=fxOf(pos.cur),proceeds=pos.shares*res.px/fx;
   S.cash+=proceeds-S.com;
@@ -1498,6 +1532,7 @@ function closePos(pos,res){
   log('<b>'+esc(pos.s.replace('.MC',''))+'</b> '+w+when+': '+(pnl>=0?'ganó ':'perdió ')+eur(Math.abs(pnl))+' en '+res.days+(res.days===1?' día':' días'),true);
   toast(pos.s.replace('.MC','')+' '+w+': '+sg(pnl,2)+' €');
   learn();aprShare(S.closed[0]);
+  return true;
 }
 /* ---- cifrado de la cartera (SHA-256/HMAC en JS puro: funciona también fuera de https) ---- */
 const SHA_K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
@@ -1583,6 +1618,7 @@ async function fillOrders(){
       const low=Math.min(last,...(d.t.map((t,i)=>t*1000>=o.ts?d.l[i]:Infinity)));
       if(!(low<=o.limit))continue;
       const px=Math.min(o.limit,last),fx=await getFx(o.cur),entryE=px/fx,sh=Math.floor(o.amt/entryE*1000)/1000;
+      if(!(fx>0))continue;
       if(!(sh>0)||o.amt+S.com>S.cash){log('Orden límite de <b>'+esc(o.s)+'</b> cancelada: no hay efectivo suficiente.',true);S.orders=S.orders.filter(x=>x!==o);continue;}
       const cost=sh*entryE;S.cash-=cost+S.com;S.orders=S.orders.filter(x=>x!==o);
       S.pos.push({plan:o.plan||null,pred:o.pred,manual:true,id:Date.now()+Math.random(),s:o.s,nm:o.nm,cur:o.cur,shares:sh,entry:px,stop:o.stop,target:o.target,ord:true,last,costEur:cost,openTs:Date.now(),openDay:dayKey(Date.now()),days:0,f:o.f,cx:null});
@@ -1601,7 +1637,7 @@ async function updatePositions(){
       if(pos.ord&&pos.ordExp&&Date.now()>pos.ordExp){pos.ord=false;pos.ordExp=0;log('Caducaron el stop y el objetivo de <b>'+esc(pos.s)+'</b>: ahora solo avisan.',true);}
       const d=await chart(pos.s,'1d','3mo',0),res=evalPos(pos,d);
       pos.days=res.days;
-      if(res.done&&S.mainManual&&!(pos.ord&&res.why!=='tiempo')){adjSplit(pos,res.last);pos.last=res.last;if(!pos.alert){pos.alert=res.why;log('<b>'+esc(pos.s)+'</b> ha llegado a su '+(res.why==='objetivo'?'objetivo':res.why==='stop'?'stop':'plazo')+' ('+nf(res.last)+' '+esc(pos.cur)+'). Es tu cartera: decide tú si vendes.',true);}}
+      if(res.done&&S.mainManual&&!(pos.ord&&res.why!=='tiempo')){const lp=res.last>0?res.last:res.px;adjSplit(pos,lp);pos.last=lp;if(!pos.alert){pos.alert=res.why;log('<b>'+esc(pos.s)+'</b> ha llegado a su '+(res.why==='objetivo'?'objetivo':res.why==='stop'?'stop':'plazo')+' ('+nf(lp)+' '+esc(pos.cur)+'). Es tu cartera: decide tú si vendes.',true);}}
       else if(res.done)closePos(pos,res);else{adjSplit(pos,res.last);pos.last=res.last;if(pos.alert&&S.mainManual)pos.alert=null;}
     }catch(e){}
   }
@@ -1667,6 +1703,7 @@ async function openTrades(){
     if(S.pos.length>=S.maxOpen||S.buysToday>=3)break;
     if(sc<minNota(r.s)||r.ev-S.cal.bias<=0||S.pos.some(p=>p.s===r.s))continue;
     const fx=await getFx(r.cur),eq=equity();
+    if(!(fx>0))continue;
     const stop=r.p-2*r.atr,target=r.p+4*r.atr,distE=2*r.atr/fx,pxIn=r.p*(1+S.slip/100),entryE=pxIn/fx;
     let sh=Math.min(eq*S.riesgo/100/distE,eq*S.maxPos/100/entryE,(S.cash-S.com)/entryE);
     sh=Math.floor(sh*1000)/1000;
@@ -2518,6 +2555,7 @@ async function buyManual(sym,amt,o){
     m.innerHTML='<div class="msg ok">Orden puesta: se comprará si el precio baja a '+nf(o.limit)+' '+esc(r.cur)+'. '+(o.days>0?'Caduca en '+o.days+(o.days===1?' día':' días')+'.':'No caduca hasta que la canceles.')+' La ves en Cartera.</div>';return;
   }
   const fx=await getFx(r.cur),pxIn=r.p*(1+S.slip/100),entryE=pxIn/fx,sh=Math.floor(amt/entryE*1000)/1000;
+  if(!(fx>0)){m.innerHTML='<div class="msg bad">No se pudo conocer el tipo de cambio ('+esc(r.cur)+'). Inténtalo en un momento.</div>';return;}
   if(!(sh>0)){m.innerHTML='<div class="msg bad">Importe demasiado pequeño.</div>';return;}
   const cost=sh*entryE,pred={pT:r.pT,pS:r.pS,ev:r.ev,dm:r.dm,dl:r.dl,dh:r.dh,cone:null};
   S.cash-=cost+S.com;
@@ -2590,15 +2628,46 @@ $('bkCp').onclick=async()=>{const t=bkData();try{await navigator.clipboard.write
 $('bkDl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bkData()],{type:'application/json'}));a.download='trader_copia_'+dayKey(Date.now())+'.json';document.body.appendChild(a);a.click();a.remove();};
 $('bkRs').onclick=()=>{try{const j=JSON.parse($('bkTx').value.trim());if(!j||j.tm!=='backup-v1'||!j.S)throw new Error('formato');if(!confirm('Esto sustituye tu cartera, órdenes, diario y ajustes por los de la copia. ¿Seguir?'))return;for(const k of Object.keys(j.S))if(k!=='__proto__'&&k!=='constructor'&&k!=='prototype')S[k]=j.S[k];save();$('bkMsg').innerHTML='<div class="msg ok">Copia restaurada. Recargando…</div>';setTimeout(()=>location.reload(),800);}catch(e){$('bkMsg').innerHTML='<div class="msg bad">Esa copia no es válida. Pega el texto completo tal como se copió.</div>';}};
 let sellArm=null;
-function sellManual(id,btn){
-  if(btn&&btn.textContent==='Vender a mercado'){}
-  if(srvOn()&&!S.mainManual){btn.textContent='Con el piloto de GitHub no se vende a mano';return;}
+async function sellManual(id,btn){
+  if(srvOn()&&!S.mainManual){if(btn)btn.textContent='Con el piloto de GitHub no se vende a mano';return;}
   const p=S.pos.find(x=>String(x.id)===String(id));if(!p)return;
-  if(sellArm!==id){sellArm=id;btn.textContent='Toca otra vez para confirmar';setTimeout(()=>{if(sellArm===id){sellArm=null;if(btn.isConnected)btn.textContent='Vender a mercado';}},4000);return;}
-  sellArm=null;
-  closePos(p,{px:p.last,why:'manual',days:p.days});
-  S.pos=S.pos.filter(x=>x!==p);save();renderAll();
+  if(sellArm!==id){sellArm=id;if(btn)btn.textContent='Toca otra vez para confirmar';setTimeout(()=>{if(sellArm===id){sellArm=null;if(btn&&btn.isConnected)btn.textContent='Vender a mercado';}},4000);return;}
+  sellArm=null;if(btn)btn.textContent='Buscando precio…';
+  /* precio de este momento; si no se puede pedir, el ultimo conocido; si no hay ninguno valido, NO se vende */
+  let px=0;
+  try{const d=await chart(p.s,'1d','5d',0);const lp=(d&&d.meta&&d.meta.regularMarketPrice)||(d&&d.c&&d.c[d.c.length-1]);if(lp>0){adjSplit(p,lp);p.last=lp;px=lp;}}catch(e){}
+  if(!(px>0)){const rw=S.rows&&S.rows[p.s];px=(p.last>0&&p.last)||(rw&&rw.p>0&&rw.p)||0;}
+  if(!(px>0)){if(btn){btn.textContent='Sin precio: no se ha vendido';setTimeout(()=>{if(btn.isConnected)btn.textContent='Vender a mercado';},3500);}return;}
+  if(!S.pos.includes(p))return;
+  if(closePos(p,{px,why:'manual',days:p.days})){S.pos=S.pos.filter(x=>x!==p);save();renderAll();}
+  else if(btn){btn.textContent='Vender a mercado';}
 }
+/* Repara ventas guardadas sin precio por el fallo anterior: usa el cierre del dia de la venta (aproximado; si no hay datos, el precio de entrada)
+   y vuelve a calcular el dinero libre = capital + ingresos + resultado de lo cerrado + dividendos y menos lo invertido. Guarda copia antes. */
+const cashCalc=()=>capTot()+S.closed.reduce((a,c)=>a+(Number.isFinite(c.pnl)?c.pnl:0),0)+S.pos.reduce((a,p)=>a+(p.dv||0)-(p.costEur+S.com),0);
+let repVBusy=false;
+async function repVentas(){
+  if(repVBusy)return;repVBusy=true;
+  try{
+    const bad=S.closed.filter(c=>!(c.exit>0)||!Number.isFinite(c.pnl)),cashBad=!Number.isFinite(S.cash);
+    if(!bad.length&&!cashBad)return;
+    preCopy('traderamano.v4.pre_repventas');
+    const done=[];
+    for(const c of bad){
+      let px=0,est=0;
+      try{const d=await chart(c.s,'1d','1y',0),dk=c.cd||dayKey(c.close||Date.now());for(let i=d.t.length-1;i>=0;i--){if(dayKey(d.t[i]*1000)<=dk){px=d.c[i];break;}}}catch(e){}
+      if(!(px>0)){px=c.entry;est=1;}
+      if(c.why!=='objetivo')px*=(1-S.slip/100);
+      const fx=fxOf(c.cur)||1,cost=c.shares*c.entry/fx,proceeds=c.shares*px/fx,pnl=proceeds-cost-2*S.com;
+      c.exit=px;c.pnl=pnl;c.pct=cost>0?pnl/cost*100:0;c.gross=(px/c.entry-1)*100;c.fixPx=est?2:1;
+      done.push(c.s.replace('.MC','')+(est?' (sin datos: a precio de entrada)':''));
+    }
+    const antes=S.cash;S.cash=Math.round(cashCalc()*100)/100;
+    log('Reparadas '+done.length+' venta(s) que se habían guardado sin precio'+(done.length?' ('+esc(done.join(', '))+')':'')+'. Usan el cierre del día de la venta, así que el resultado es aproximado. Dinero libre recalculado: <b>'+eur(S.cash)+'</b>.',true);
+    save();try{renderAll();}catch(e){}
+  }catch(e){}finally{repVBusy=false;}
+}
+setTimeout(()=>{try{if(portLocal())repVentas();}catch(e){}},7000);
 function fcStudyHTML(r){
   const sc=score10(r),pT=adjP(r),ev=r.ev-S.cal.bias,sp=2*r.atr/r.p*100,tp=4*r.atr/r.p*100,stop=r.p-2*r.atr,tgt=r.p+4*r.atr;
   const why=[];if(sc<minNota(r.s))why.push('la nota ('+nf(sc,1)+') es baja'+(minNota(r.s)>6?' para el momento del mercado (se exige '+minNota(r.s)+')':''));if(ev<=0)why.push('el resultado medio simulado es negativo');if(r.pen[1])why.push('está por debajo de su media de 50 días');if(r.rsi>78)why.push('está muy sobrecomprada');if(newsVeto(r.s))why.push('hay varias noticias negativas recientes');
@@ -3545,7 +3614,12 @@ document.addEventListener('visibilitychange',()=>{
 const FD={lab:null,d:null,chk:0,h:{},sel:null,k:'',q:'',sort:'sc',tab:'exp',rng:'3y',busy:false,res:[],msg:''};
 const fdS=()=>{if(!S.fd)S.fd={cap0:10000,cash:10000,pos:{},tr:[]};if(!S.fd.cust)S.fd.cust={};if(!Array.isArray(S.fd.dep))S.fd.dep=[];return S.fd;};
 const fdCap=()=>{const F=fdS();return F.cap0+depSum(F.dep);};
-const fdPx=f=>{const c=f.c||'EUR';return c==='EUR'?f.p:f.p/(fxv(c)||1);};
+const fdPx=f=>{const c=f.c||'EUR';if(c==='EUR')return f.p;const x=fxv(c);return x>0?f.p/x:NaN;};   /* sin tipo de cambio no hay precio en euros (antes se suponía 1: un fondo en libras se comparaba como si fueran euros) */
+const fdFxOk=f=>(f.c||'EUR')==='EUR'||fxv(f.c)>0;
+let fdFxAt={};
+function fdWarmFx(){
+  try{const F=fdS();Object.keys(F.pos).forEach(s=>{const f=fdRow(s);if(!f||fdFxOk(f))return;const c=f.c;if(Date.now()-(fdFxAt[c]||0)<60000)return;fdFxAt[c]=Date.now();getFx(c).then(()=>{try{fdFixFx();fdHero();if(S.fdOn)fdRender();}catch(e){}}).catch(()=>{});});}catch(e){}
+}
 const fdRow=s=>(FD.d&&FD.d.f.find(f=>f.s===s))||fdS().cust[s]||null;
 const fdDate=d=>new Date(d*86400000).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit'});
 async function fdLoad(force){
@@ -3589,14 +3663,39 @@ async function fdSearch(){
 const fdMomB=m=>m<-5?'cae más de 5 %':m<0?'cae 0-5 %':m<5?'sube 0-5 %':'sube más de 5 %';
 const fdDdB=d=>d<-15?'más de 15 % bajo máximos':d<-5?'5-15 % bajo máximos':'cerca de máximos';
 function fdBeh(f){const b=FD.d&&FD.d.beh&&FD.d.beh[f.k];if(!b)return null;return {all:b.all,mom:f.m3!=null?b.mom[fdMomB(f.m3)]:null,dd:f.off!=null?b.dd[fdDdB(f.off)]:null,mb:f.m3!=null?fdMomB(f.m3):'',db:fdDdB(f.off||0)};}
-function fdTotals(){const F=fdS();let v=0,c=0;for(const [s,p] of Object.entries(F.pos)){const f=fdRow(s);if(f)v+=p.u*fdPx(f);else v+=p.c;c+=p.c;}return {inv:v,cost:c,tot:F.cash+v};}
+/* Repara las posiciones compradas cuando faltaba el tipo de cambio: se calcularon sus participaciones como si el precio en libras/dólares fuera en euros.
+   Se detecta porque participaciones x precio de aquel día (en divisa) ~ coste en euros; si no, la posición estaba bien y no se toca. */
+async function fdFixFx(){
+  const F=fdS();if(!F.fxfix)F.fxfix={};let ch=0;
+  for(const [s,p] of Object.entries(F.pos)){
+    if(F.fxfix[s])continue;const f=fdRow(s);if(!f||(f.c||'EUR')==='EUR'){F.fxfix[s]=1;continue;}
+    const x=fxv(f.c);if(!(x>0))continue;
+    const h=await fdHist(s);if(!h||!h.t||!h.c)continue;
+    let nav=null;for(let i=h.t.length-1;i>=0;i--){if(h.t[i]*864e5<=p.t){nav=h.c[i];break;}}
+    if(!(nav>0)){F.fxfix[s]=1;continue;}
+    const implied=p.u*nav/p.c;                 /* ~1 con el fallo (se trató la divisa como euros); ~tipo de cambio si estaba bien */
+    if(Math.abs(implied-1)<0.04&&Math.abs(x-1)>0.04){
+      preCopy('traderamano.v4.pre_fxfix');
+      const uNew=p.c/(nav/x);p.u0=p.u;p.u=uNew;ch++;
+      try{log('Corregida la compra de <b>'+esc(f.n)+'</b>: se había calculado como si su precio en '+esc(f.c)+' fuera en euros. Ahora usa el tipo de cambio.');}catch(e){}
+    }
+    F.fxfix[s]=1;
+  }
+  save();if(ch){try{fdHero();if(S.fdOn)fdRender();renderAll();}catch(e){}}
+}
+let fdFixing=false;
+function fdFixSoon(){if(fdFixing)return;fdFixing=true;fdFixFx().catch(()=>{}).then(()=>{fdFixing=false;});}
+setTimeout(()=>{try{fdWarmFx();fdFixSoon();}catch(e){}},9000);setInterval(()=>{try{fdWarmFx();fdFixSoon();}catch(e){}},5*60000);
+function fdTotals(){const F=fdS();let v=0,c=0;for(const [s,p] of Object.entries(F.pos)){const f=fdRow(s),px=f?fdPx(f):NaN;if(f&&isFinite(px))v+=p.u*px;else v+=p.c;c+=p.c;}return {inv:v,cost:c,tot:F.cash+v};}
 function fdBuy(sym,amt){
   const F=fdS(),f=fdRow(sym);if(!f)return 'Fondo no encontrado.';amt=+amt;if(!(amt>=1))return 'Mínimo 1 €.';if(amt>F.cash+1e-9)return 'No tienes tanto dinero libre ('+eur(F.cash)+').';
+  if(!fdFxOk(f)){getFx(f.c).then(()=>{try{if(S.fdOn)fdRender();}catch(e){}}).catch(()=>{});return 'Cargando el tipo de cambio ('+f.c+'). Vuelve a pulsar en unos segundos.';}
   const px=fdPx(f),u=amt/px,p=F.pos[sym]||(F.pos[sym]={u:0,c:0,t:Date.now(),sig:{k:f.k,m3:f.m3,off:f.off,vol:f.vol,sc:f.sc,y1:f.y1}});
   p.u+=u;p.c+=amt;F.cash-=amt;save();return '';
 }
 function fdSell(sym,frac){
   const F=fdS(),p=F.pos[sym],f=fdRow(sym);if(!p||!f)return;
+  if(!fdFxOk(f)){getFx(f.c).then(()=>{try{if(S.fdOn)fdRender();}catch(e){}}).catch(()=>{});return;}
   const u=p.u*frac,c=p.c*frac,v=u*fdPx(f);F.cash+=v;
   F.tr.unshift({s:sym,n:f.n,k:p.sig&&p.sig.k||f.k,in:p.t,out:Date.now(),c:+c.toFixed(2),v:+v.toFixed(2),ret:+((v/c-1)*100).toFixed(2),sig:p.sig||{}});
   p.u-=u;p.c-=c;if(frac>=0.999)delete F.pos[sym];F.tr=F.tr.slice(0,300);save();
@@ -3613,7 +3712,7 @@ function fdSvg(t,c){
   const up=c[n-1]>=c[0];return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:110px"><path d="'+d+'" fill="none" stroke="'+(up?'var(--pos,#1f9d55)':'var(--neg,#d64545)')+'" stroke-width="2"/></svg>';
 }
 const fdPc=v=>v==null?'–':'<span class="'+(v>=0?'pos':'neg')+'">'+sg(v,1)+' %</span>';
-function fdHero(){const T=fdTotals(),F=fdS(),g=T.tot-fdCap();
+function fdHero(){fdWarmFx();const T=fdTotals(),F=fdS(),g=T.tot-fdCap();
   $('fdHero').innerHTML='<div class="lbl">Cartera de fondos · dinero ficticio</div><div class="val">'+eur(T.tot)+'</div><div class="'+(g>=0?'pos':'neg')+'" style="font-size:17px">'+(g>=0?'+':'−')+eur(Math.abs(g)).replace('−','')+' ('+sg(g/fdCap()*100,1)+' %)</div><div class="hint" style="margin-top:6px">Empezó con '+eur(F.cap0)+(F.dep.length?' · aportado después '+eur(depSum(F.dep)):'')+' · libre '+eur(F.cash)+' · '+Object.keys(F.pos).length+' fondos en cartera</div>';}
 function fdList(){
   const D=FD.d;if(!D)return '<div class="hint"><span class="spin"></span>Cargando fondos…</div>';
@@ -3647,7 +3746,7 @@ function fdDetail(sym){
 }
 function fdCart(){
   const F=fdS(),ps=Object.entries(F.pos);
-  const open=ps.length?ps.map(([s,p])=>{const f=fdRow(s);if(!f)return '';const v=p.u*fdPx(f),g=(v/p.c-1)*100;return '<div class="card" style="padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:14px" data-fd="'+esc(s)+'">'+esc(f.n)+'</b><b>'+eur(v)+'</b></div><div class="mut" style="font-size:12px">Invertido '+eur(p.c)+' · <span class="'+(g>=0?'pos':'neg')+'">'+sg(g,1)+' %</span> · desde '+fdDate(Math.floor(p.t/86400000))+'</div><div style="display:flex;gap:6px;margin-top:6px"><button class="btn ghost small" data-fs="'+esc(s)+'|0.5" type="button">Vender la mitad</button><button class="btn ghost small" data-fs="'+esc(s)+'|1" type="button">Vender todo</button></div></div>';}).join(''):'<div class="card hint">Aún no tienes fondos. Elige uno en “Explorar” y pulsa Comprar.</div>';
+  const open=ps.length?ps.map(([s,p])=>{const f=fdRow(s);if(!f)return '';const px0=fdPx(f),v=isFinite(px0)?p.u*px0:p.c,g=(v/p.c-1)*100;return '<div class="card" style="padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:14px" data-fd="'+esc(s)+'">'+esc(f.n)+'</b><b>'+eur(v)+'</b></div><div class="mut" style="font-size:12px">Invertido '+eur(p.c)+' · <span class="'+(g>=0?'pos':'neg')+'">'+sg(g,1)+' %</span> · desde '+fdDate(Math.floor(p.t/86400000))+'</div><div style="display:flex;gap:6px;margin-top:6px"><button class="btn ghost small" data-fs="'+esc(s)+'|0.5" type="button">Vender la mitad</button><button class="btn ghost small" data-fs="'+esc(s)+'|1" type="button">Vender todo</button></div></div>';}).join(''):'<div class="card hint">Aún no tienes fondos. Elige uno en “Explorar” y pulsa Comprar.</div>';
   const tr=F.tr.length?'<h3 style="margin:14px 0 6px;font-size:15px">Operaciones cerradas</h3>'+F.tr.slice(0,30).map(t=>'<div class="log"><b>'+esc(t.n)+'</b> · '+eur(t.c)+' → '+eur(t.v)+' · <b class="'+(t.ret>=0?'pos':'neg')+'">'+sg(t.ret,1)+' %</b> · '+Math.max(1,Math.round((t.out-t.in)/86400000))+' d</div>').join(''):'';
   return open+tr;
 }
