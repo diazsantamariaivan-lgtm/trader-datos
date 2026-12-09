@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b0d26">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>window.BUILD="09/12/2026 22:16";</script>
+<script>window.BUILD="09/12/2026 22:33";</script>
 <style>
 /* Plan: azul noche. Azul = potencial/compra, rosa = pérdida/stop, verde = ganancia. Cuatro pestañas; "Hoy" lo hace todo solo. */
 :root{
@@ -1516,7 +1516,7 @@ function evalPos(pos,d){
 }
 function cxSnap(r,sc){
   try{const f=fuOf(r.s),a=anOf(r.s,r.p),g=regime(r.s),e=earnDays(r.s),x=rs20(r);
-    return {n:+sc.toFixed(1),fs:f&&f.fs!=null?+(f.fs/f.fn*9).toFixed(1):null,ro:f&&f.roce!=null?+f.roce.toFixed(1):null,rg:g.st,an:a?+a.cons.toFixed(2):null,rs:x==null?null:+x.toFixed(1),er:e?e.d:null,dv:f&&f.dv>0?1:0};}catch(e){return null;}
+    return {n:+sc.toFixed(1),fs:f&&f.fs!=null?+(f.fs/f.fn*9).toFixed(1):null,ro:f&&f.roce!=null?+f.roce.toFixed(1):null,rg:g.st,an:a?+a.cons.toFixed(2):null,rs:x==null?null:+x.toFixed(1),er:e?e.d:null,dv:f&&f.dv>0?1:0,nw:(()=>{try{const c=newsCnt(r.s);return c.p-c.n;}catch(e){return null;}})()};}catch(e){return null;}
 }
 function closePos(pos,res){
   if(!res||!(res.px>0)||!isFinite(res.px)){try{log('No se vendió <b>'+esc(pos.s.replace('.MC',''))+'</b>: no hay un precio válido en este momento. La posición sigue abierta.',true);}catch(e){}return false;}
@@ -2316,8 +2316,8 @@ function renderApr(){
   }).join('')+'<div class="hint">×1,00 es el peso inicial. Por encima, la app se fía más de esa señal; por debajo, menos.</div>';
 }
 function renderCx(){
-  const C=S.closed.filter(t=>!t.manual&&t.why!=='manual'&&t.cx);
-  if(!C.length){$('cxBox').innerHTML='<div class="empty">Cuando cierre operaciones hechas con los datos nuevos (empresa, mercado, analistas), aquí verás con cuáles ganó más. Es la prueba real de que los filtros sirven.</div>';return;}
+  const C=S.closed.filter(t=>t.cx&&!t.mom);
+  if(!C.length){$('cxBox').innerHTML='<div class="empty">Cuando cierres operaciones hechas con los datos nuevos (empresa, mercado, analistas), aquí verás con cuáles ganó más. Es la prueba real de que los filtros sirven.</div>';return;}
   const G=[
     ['Nota 9 o más','Nota menor de 9',t=>t.cx.n>=9],
     ['F-Score 6 o más','F-Score menor de 6',t=>t.cx.fs==null?null:t.cx.fs>=6],
@@ -2325,10 +2325,12 @@ function renderCx(){
     ['Paga dividendo','No paga dividendo',t=>t.cx.dv==null?null:!!t.cx.dv],
     ['Mercado normal al comprar','Mercado en cautela o mal',t=>t.cx.rg==null?null:t.cx.rg==='ok'],
     ['Analistas a favor','Analistas neutrales o en contra',t=>t.cx.an==null?null:t.cx.an>=0.3],
-    ['Mejor que su índice','Peor que su índice',t=>t.cx.rs==null?null:t.cx.rs>=0]
+    ['Mejor que su índice','Peor que su índice',t=>t.cx.rs==null?null:t.cx.rs>=0],
+    ['Noticias favorables (48 h)','Sin noticias o desfavorables',t=>t.cx.nw==null?null:t.cx.nw>0],
+    ['Resultados a más de 14 días','Resultados en menos de 14 días',t=>t.cx.er==null?null:t.cx.er>14]
   ];
   const st=A=>{const k=A.length,w=A.filter(t=>t.pnl>0).length;return k?nf(w/k*100,0)+' % acierta · '+sg(A.reduce((a,t)=>a+t.pct,0)/k,1)+' % medio · '+k+' op.':'sin datos';};
-  let h='<div class="hint" style="margin:0 0 6px">Para cada filtro, cómo salieron las operaciones cerradas de la app que cumplían la condición frente a las que no.</div>';
+  let h='<div class="hint" style="margin:0 0 6px">Para cada filtro, cómo salieron tus operaciones cerradas (y las del piloto) que cumplían la condición frente a las que no.</div>';
   for(const [a,b,fn] of G){
     const Y=C.filter(t=>fn(t)===true),N=C.filter(t=>fn(t)===false);
     h+='<div class="fac"><div class="t"><span>'+a+' / '+b+'</span></div><div class="hint" style="margin:3px 0 0">✔ '+st(Y)+'<br>✘ '+st(N)+((Y.length<10||N.length<10)?' · <i>pocos datos</i>':'')+'</div></div>';
