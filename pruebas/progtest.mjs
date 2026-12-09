@@ -1,0 +1,13 @@
+import {readFileSync} from 'node:fs';import {JSDOM,VirtualConsole} from 'jsdom';
+const html=readFileSync('/home/claude/trader_v4.html','utf8').replace('window.__trader={','window.__trader={learnSet,renderApr,SS:()=>S,');
+const errs=[];const vc=new VirtualConsole();vc.on('jsdomError',e=>errs.push(String(e.message).slice(0,160)));
+const mk=(u,man,withData)=>({s:'X'+u,entry:10,exit:11,shares:1,cur:'EUR',pnl:10,pct:10,why:man?'manual':'objetivo',days:3,open:1,close:2,manual:man,u,gross:10,f:withData?[1,0,1,0,1]:undefined,pred:withData?{pT:0.5,ev:1,dm:3}:undefined});
+const st={cap0:10000,cash:10000,pos:[],closed:[mk('a',1,1),mk('b',1,1),mk('c',1,1),mk('d',1,0),mk('e',0,1)],eq:[],log:[],mainManual:true};
+const dom=new JSDOM(html,{url:'https://x.github.io/trader-datos/',runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){const ctx=new Proxy(function(){},{get:(t,k)=>k==='measureText'?(()=>({width:10})):(()=>ctx),set:()=>true,apply:()=>ctx});w.HTMLCanvasElement.prototype.getContext=()=>ctx;w.fetch=async()=>({ok:false,status:404,json:async()=>({}),text:async()=>''});w.localStorage.setItem('traderamano.v4',JSON.stringify(st));}});
+await new Promise(r=>setTimeout(r,1200));const w=dom.window,T=w.__trader,S=T.SS();let bad=0;const ok=(c,m)=>{console.log(c?'✔':'✘',m);if(!c)bad++;};
+S.mainManual=true;S.closed=st.closed;T.renderApr();let t=w.document.getElementById('aprSum').textContent;
+ok(T.learnSet().length===4,'1 cartera manual: cuentan las 4 con datos de la app (3 tuyas + 1 del piloto); la tuya sin datos no cuenta');
+ok(/4 de 30/.test(t)&&/Faltan 4/.test(t),'2 la barra dice 4 de 30 y faltan 4 → "'+t.slice(0,150).replace(/\s+/g,' ')+'"');
+S.mainManual=false;T.renderApr();t=w.document.getElementById('aprSum').textContent;
+ok(T.learnSet().length===1&&/1 de 30/.test(t),'3 modo piloto: cuenta solo las del piloto (1)');
+console.log('errores',errs.slice(0,3));console.log(bad?'FALLOS':'PROGRESO OK');process.exit(0);

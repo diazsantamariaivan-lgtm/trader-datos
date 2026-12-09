@@ -1641,10 +1641,14 @@ const aprRec=t=>({u:t.u,f:t.f,pnl:t.pct,gross:t.gross,why:t.why,days:t.days,pred
 function aprOk(e){return e&&typeof e.u==='string'&&e.u.length<=40&&Array.isArray(e.f)&&e.f.length===5&&e.f.every(x=>x===0||x===1)&&isFinite(e.pnl)&&Math.abs(e.pnl)<100&&['objetivo','stop','tiempo'].includes(e.why)&&isFinite(e.days)&&e.days>=0&&e.days<=60&&(e.gross==null||(isFinite(e.gross)&&Math.abs(e.gross)<100))&&(e.pred==null||(isFinite(e.pred.pT)&&isFinite(e.pred.ev)));}
 /* operaciones cerradas de los amigos (solo en la app del creador) que también enseñan al algoritmo */
 function amFr(){return (S.nube&&S.nube.rol==='amigo')?[]:(Array.isArray(S.fr)?S.fr:[]);}
-function learn(){
+/* operaciones de las que aprende la app (las mismas para ajustar y para la barra de progreso) */
+function learnSet(){
   const mine=S.closed.filter(t=>S.mainManual?(!t.mom&&t.f&&t.pred):(!t.manual&&t.why!=='manual'&&!t.mom));
   const own=new Set(mine.map(t=>t.u).filter(Boolean));
-  const C=mine.concat(S.apr||S.srvMode?(S.ext||[]).filter(e=>!own.has(e.u)):[]).concat(amFr().filter(e=>!own.has(e.u)));
+  return mine.concat(S.apr||S.srvMode?(S.ext||[]).filter(e=>!own.has(e.u)):[]).concat(amFr().filter(e=>!own.has(e.u)));
+}
+function learn(){
+  const C=learnSet();
   if(C.length<8)S.W=Object.assign({},BASE_W);
   else{
     const winAll=(C.filter(t=>t.pnl>0).length+1)/(C.length+2);
@@ -2284,8 +2288,8 @@ function renderApr(){
   const C=S.closed.filter(t=>!t.manual&&t.why!=='manual'),n=C.length,w=C.filter(t=>t.pnl>0).length;
   const avgW=w?C.filter(t=>t.pnl>0).reduce((a,t)=>a+t.pnl,0)/w:0,l=n-w,avgL=l?C.filter(t=>t.pnl<=0).reduce((a,t)=>a+t.pnl,0)/l:0;
   const prog=(function(){
-    const m=n<8?8:n<20?20:30,txt=n<8?'Faltan '+(8-n)+' operaciones cerradas para que empiece a ajustar sus señales.':n<20?'Ya ajusta, pero con poco peso. Faltan '+(20-n)+' para que sus conclusiones empiecen a ser fiables.':n<30?'Ajustando con cautela. Faltan '+(30-n)+' para que el aprendizaje pese del todo.':'Aprendizaje a pleno rendimiento ('+n+' operaciones).';
-    return '<div class="hint" style="margin:0 0 4px"><b>Progreso del aprendizaje</b> · '+Math.min(n,30)+' de 30</div><div class="bar"><i style="width:'+Math.min(100,n/30*100)+'%;background:var(--ok)"></i></div><div class="hint" style="margin:4px 0 8px">'+txt+'</div>';
+    const n=learnSet().length,m=n<8?8:n<20?20:30,txt=n<8?'Faltan '+(8-n)+' operaciones cerradas para que empiece a ajustar sus señales.':n<20?'Ya ajusta, pero con poco peso. Faltan '+(20-n)+' para que sus conclusiones empiecen a ser fiables.':n<30?'Ajustando con cautela. Faltan '+(30-n)+' para que el aprendizaje pese del todo.':'Aprendizaje a pleno rendimiento ('+n+' operaciones).';
+    return '<div class="hint" style="margin:0 0 4px"><b>Progreso del aprendizaje</b> · '+Math.min(n,30)+' de 30 <span style="font-weight:400">(tus operaciones con datos de la app, las del piloto y las compartidas)</span></div><div class="bar"><i style="width:'+Math.min(100,n/30*100)+'%;background:var(--ok)"></i></div><div class="hint" style="margin:4px 0 8px">'+txt+'</div>';
   })();
   $('aprSum').innerHTML=prog+(n?
     row2('Operaciones cerradas',n).replace('margin-top:6px','')+row2('Acertadas',w+' de '+n+' ('+nf(w/n*100,0)+' %)')+row2('Ganancia media',eur(avgW))+row2('Pérdida media',eur(avgL))+row2('Resultado total',eur(C.reduce((a,t)=>a+t.pnl,0)))+
