@@ -44,6 +44,14 @@ jobs:
           if [ $RC -eq 0 ]; then git clone -q --depth 1 -b bot "$R" botstate || { echo "ERROR: la rama bot existe pero no se pudo clonar; se aborta para no borrar la cartera"; exit 1; }
           elif [ $RC -eq 2 ]; then echo "sin cartera previa"
           else echo "ERROR: no se pudo consultar GitHub; se aborta"; exit 1; fi
+      - name: Ejecutar la cartera de señales (aprende aparte, sin avisos)
+        continue-on-error: true
+        env:
+          REPO: ${{ github.repository }}
+          NTFY: ''
+          CLAVE: ${{ secrets.CARTERA_CLAVE }}
+          PERFIL: senales
+        run: node scripts/bot.mjs
       - name: Ejecutar el piloto
         env:
           REPO: ${{ github.repository }}

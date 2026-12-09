@@ -12,7 +12,10 @@ const CFILE = process.env.CFILE || 'c.json';
 const XFILE = process.env.XFILE || 'x.json';
 const AFILE = process.env.AFILE || 'a.json';
 const MFILE = process.env.MFILE || 'm.json';
-const STATE_IN = process.env.STATE_IN || 'botstate/state.enc.json';
+/* PERFIL=senales: segunda pasada con una cartera automatica de señales (no momentum), con su propio estado.
+   Sirve para que la app aprenda de operaciones con datos de señales; no toca tu cartera ni el laboratorio. */
+const PERFIL = process.env.PERFIL || '';
+const STATE_IN = process.env.STATE_IN || (PERFIL ? 'botstate/' + PERFIL + '.enc.json' : 'botstate/state.enc.json');
 const STATE_OLD = 'botstate/state.json';
 const CLAVE = process.env.CLAVE || '';
 const OUT = process.env.OUT || 'botout';
@@ -41,6 +44,10 @@ function dec(env) {
   return JSON.parse(pt.toString());
 }
 const cfg = JSON.parse(readFileSync('bot.json', 'utf8'));
+if (PERFIL === 'senales') {
+  if (!cfg.cartera_senales) { console.log('bot.json: cartera_senales no activada: no se hace nada'); process.exit(0); }
+  cfg.estrategia = 'rap'; cfg.cartera_principal = 'auto'; cfg.laboratorio_100 = false;
+}
 if (cfg.activo === false) { console.log('bot.json: activo=false, no se hace nada'); process.exit(0); }
 const Q = JSON.parse(readFileSync(QFILE, 'utf8'));
 let NJ = null; try { if (existsSync(NFILE)) NJ = JSON.parse(readFileSync(NFILE, 'utf8')); } catch (e) { NJ = null; }
@@ -54,7 +61,7 @@ console.log('cotizaciones de hace', ageMin.toFixed(0), 'min,', Object.keys(Q.s).
 
 let prev = null;
 if (existsSync(STATE_IN)) { try { prev = dec(JSON.parse(readFileSync(STATE_IN, 'utf8'))); } catch (e) { console.log('No se pudo descifrar la cartera guardada (¿cambiaste la clave?): se detiene para no borrarla.'); process.exit(1); } }
-else if (existsSync(STATE_OLD)) { try { prev = JSON.parse(readFileSync(STATE_OLD, 'utf8')); console.log('Migrando la cartera antigua a formato cifrado'); } catch (e) {} }
+else if (!PERFIL && existsSync(STATE_OLD)) { try { prev = JSON.parse(readFileSync(STATE_OLD, 'utf8')); console.log('Migrando la cartera antigua a formato cifrado'); } catch (e) {} }
 const fresh = !prev || prev.resetId !== cfg.reinicio;
 
 const now = new Date(), wd = now.getUTCDay(), hu = now.getUTCHours();
@@ -166,10 +173,19 @@ const state = { at: Date.now(), resetId: cfg.reinicio, equity: eq, config: cfg, 
 mkdirSync(OUT, { recursive: true });
 const own = S.closed.filter(t => !t.manual && t.why !== 'manual' && t.u).map(t => ({ u: t.u, f: t.f, pnl: t.pct, gross: t.gross, why: t.why, days: t.days, pred: t.pred, src: 'p' })).filter(aprOk);
 const seen = new Set(own.map(e => e.u)), pool = own.concat((S.ext || []).filter(e => !seen.has(e.u)));
-writeFileSync(OUT + '/aprendizaje.json', JSON.stringify({ at: Date.now(), t: pool.slice(-800) }));
-writeFileSync(OUT + '/state.enc.json', JSON.stringify(enc(state)));
+if (PERFIL) {
+  // la pasada de señales deja sus operaciones aparte; la pasada principal las suma al fichero que lee la app
+  writeFileSync(OUT + '/aprendizaje_' + PERFIL + '.json', JSON.stringify({ at: Date.now(), t: own.slice(-400) }));
+  writeFileSync(OUT + '/' + PERFIL + '.enc.json', JSON.stringify(enc(state)));
+} else {
+  let extra = [];
+  try { const j = JSON.parse(readFileSync(OUT + '/aprendizaje_senales.json', 'utf8')); extra = (j.t || []).filter(aprOk).map(e => ({ ...e, src: 's' })); } catch (e) {}
+  const have = new Set(pool.map(e => e.u)), all = pool.concat(extra.filter(e => !have.has(e.u)));
+  writeFileSync(OUT + '/aprendizaje.json', JSON.stringify({ at: Date.now(), t: all.slice(-800) }));
+  writeFileSync(OUT + '/state.enc.json', JSON.stringify(enc(state)));
+}
 // los avisos se mandan después de guardar la cartera (paso siguiente del workflow)
-writeFileSync('ntfy-queue.json', JSON.stringify(NTFYQ));
-console.log('Laboratorio:', Object.keys(S.shadow || {}).length, 'carteras · aprendido:', JSON.stringify(S.lrn || null));
+if (!PERFIL) writeFileSync('ntfy-queue.json', JSON.stringify(NTFYQ));
+console.log((PERFIL ? 'Perfil ' + PERFIL + ' · ' : '') + 'Laboratorio:', Object.keys(S.shadow || {}).length, 'carteras · aprendido:', JSON.stringify(S.lrn || null));
 console.log('Cartera', eq.toFixed(2), '€ · efectivo', S.cash.toFixed(2), '· abiertas', S.pos.length, '· cerradas', S.closed.length, '· errores', errs.slice(0, 2));
 process.exit(0);

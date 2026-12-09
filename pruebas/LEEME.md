@@ -8,3 +8,4 @@
    (`firebase emulators:start --only database,auth --project demo-trader`, con `firebase.json` de esta carpeta).
 4. `ea_bt.mjs`, `gold_run.mjs`, `stk_run.mjs` — comprobación de la estrategia del EA (resultado: no funciona).
 5. `ideas_formacion.py` — prueba de las ideas de las diapositivas (suelo confirmado, amplitud de mercado, tendencia) con 815 acciones y ~7 anios: ninguna regla de eleccion de acciones supera al resto.
+6. Piloto, segunda pasada `PERFIL=senales` (bot.json: cartera_senales): cartera automática de señales con estado propio (senales.enc.json); sus operaciones se suman a aprendizaje.json.
