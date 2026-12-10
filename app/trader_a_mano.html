@@ -295,6 +295,7 @@ input:focus,button:focus-visible{outline:2px solid var(--blue);outline-offset:1p
 
 <section id="t-lab">
   <h2 style="margin-top:0">Laboratorio en vivo</h2>
+  <div id="senBox"></div>
   <div id="lvBox"></div>
 </section>
 
@@ -932,6 +933,7 @@ function lvMovCsv(L){
 }
 function renderLV(){
   const el=$('lvBox');if(!el||!$('t-lab').classList.contains('on'))return;
+  try{renderSen();}catch(e){}
   const SHd=S.shadow;
   if(!SHd||!Object.keys(SHd).length){el.innerHTML='<div class="empty">El laboratorio empieza a registrar en cuanto el piloto (o la app) haga su primera pasada con los datos de momentum.</div>';return;}
   const m=momMarket(),b=S.shBench,fx=fxOf('USD')||1;
@@ -1599,8 +1601,37 @@ async function srvSync(){
       S.srvAt=j.at;
     }
     try{alMerge(j.S.alerts);}catch(e){}
+    try{await senSync();}catch(e){}
     return true;
   }catch(e){S.srvChk=Date.now();S.srvErr=e.bad?'La clave no coincide con la de GitHub (CARTERA_CLAVE). Revísala.':/404/.test(e.message)?'Todavía no hay cartera cifrada en GitHub: se crea en la primera pasada del piloto, cuando exista el secreto CARTERA_CLAVE.':String(e.message||e);return false;}
+}
+/* Cartera automática de señales del piloto (ficticia): su estado cifrado se lee solo para mostrarlo, no se mezcla con tu cartera */
+async function senSync(){
+  if(!S.srv||!S.srvKey||!ghBase())return;
+  let env;try{env=await ghJson(ghBase()+'/bot/senales.enc.json?t='+Math.floor(Date.now()/60000));}catch(e){return;}   /* aún no existe: no pasa nada */
+  if(!env||!env.c)return;
+  const j=decState(env,S.srvKey);if(!j||!j.S)return;
+  const X=j.S;
+  S.sen={at:j.at||Date.now(),cap0:X.cap0,cash:X.cash,
+    pos:(X.pos||[]).map(p=>({s:p.s,nm:p.nm,cur:p.cur,entry:p.entry,stop:p.stop,target:p.target,costEur:p.costEur,last:p.last,openDay:p.openDay,days:p.days})),
+    closed:(X.closed||[]).slice(0,60).map(c=>({s:c.s,nm:c.nm,entry:c.entry,exit:c.exit,pnl:c.pnl,pct:c.pct,why:c.why,days:c.days,close:c.close,nw:c.cx&&c.cx.nw!=null?c.cx.nw:null})),
+    nClosed:(X.closed||[]).length};
+  try{renderSen();}catch(e){}
+}
+function renderSen(){
+  const el=$('senBox');if(!el)return;
+  if(!(S.srv&&S.srvKey)){el.innerHTML='';return;}
+  const D=S.sen,H='<div class="card"><b>Cartera de señales del piloto</b> <span class="hint" style="margin:0">(ficticia, automática)</span>';
+  if(!D){el.innerHTML=H+'<div class="hint">Todavía no hay datos. Empieza a operar en cuanto abra el mercado y aparece aquí.</div></div>';return;}
+  const pv=p=>p.costEur*((p.last>0?p.last:p.entry)/p.entry),inv=D.pos.reduce((a,p)=>a+pv(p),0),tot=(D.cash||0)+inv,g=D.cap0>0?(tot/D.cap0-1)*100:0,
+    W=D.closed.filter(c=>c.pnl>0).length,why={objetivo:'objetivo',stop:'stop',tiempo:'plazo',manual:'a mano'};
+  const op=D.pos.map(p=>{const gp=((p.last>0?p.last:p.entry)/p.entry-1)*100;return '<div class="row" style="margin-top:4px"><span><b>'+esc(p.nm||p.s)+'</b><br><span class="hint" style="margin:0">desde '+esc(String(p.openDay||'').split('-').reverse().join('/'))+' · stop '+nf(p.stop)+' · objetivo '+nf(p.target)+'</span></span><b class="'+(gp>=0?'pos':'neg')+'" style="white-space:nowrap">'+sg(gp,1)+' %</b></div>';}).join('')||'<div class="hint">Ninguna abierta ahora mismo.</div>';
+  const cl=D.closed.slice(0,30).map(c=>'<div class="row" style="margin-top:4px"><span><b>'+esc(c.nm||c.s)+'</b><br><span class="hint" style="margin:0">'+new Date(c.close).toLocaleDateString('es-ES')+' · '+esc(why[c.why]||c.why)+' · '+c.days+' d'+(c.nw!=null?' · noticias '+(c.nw>0?'+':'')+c.nw:'')+'</span></span><b class="'+(c.pnl>=0?'pos':'neg')+'" style="white-space:nowrap;text-align:right">'+sg(c.pct,1)+' %<br><span class="hint" style="margin:0">'+sg(c.pnl,0)+' €</span></b></div>').join('')||'<div class="hint">Todavía no ha cerrado ninguna.</div>';
+  el.innerHTML=H+'<div class="row" style="margin:8px 0"><span>Valor total</span><b class="'+(g>=0?'pos':'neg')+'">'+eur(tot)+' · '+sg(g,1)+' %</b></div>'+
+    '<div class="hint" style="margin:0 0 6px">Libre '+eur(D.cash||0)+' · invertido '+eur(inv)+' · '+D.pos.length+' abiertas · '+D.nClosed+' cerradas'+(D.closed.length?' · '+nf(W/D.closed.length*100,0)+' % con ganancia':'')+' · actualizado '+new Date(D.at).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div>'+
+    '<details open><summary><b>Abiertas ('+D.pos.length+')</b></summary>'+op+'</details>'+
+    '<details style="margin-top:8px"><summary><b>Cerradas ('+D.nClosed+')</b></summary>'+cl+'</details>'+
+    '<div class="hint" style="margin-top:8px">Es una cartera aparte, ficticia, que opera sola con la estrategia de señales. Sirve para que la app aprenda y para compararte. No afecta a tu cartera.</div></div>';
 }
 function srvAgo(){return S.srvAt?Math.max(0,Math.round((Date.now()-S.srvAt)/60000)):null;}
 async function fillOrders(){
